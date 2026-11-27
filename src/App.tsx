@@ -18,6 +18,7 @@ const INITIAL_HUD: HudSnapshot = {
 };
 
 export default function App() {
+  const [runKey, setRunKey] = useState(0);
   const [loadProgress, setLoadProgress] = useState({ loaded: 0, total: 68 });
   const [ready, setReady] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
@@ -100,7 +101,16 @@ export default function App() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black select-none">
-      <GameCanvas wing={hud.wing} inputRef={inputRef} paused={hud.screen !== 'playing' || showInspector} />
+      <GameCanvas
+  wing={hud.wing}
+  activeWeapon={hud.activeWeapon}
+  runKey={runKey}
+  inputRef={inputRef}
+  paused={hud.screen !== 'playing' || showInspector}
+  onHudChange={(patch) => setHud((prev) => ({ ...prev, ...patch }))}
+  onGameOver={() => setHud((prev) => ({ ...prev, screen: 'gameover' }))}
+  onEndingTrigger={() => setHud((prev) => ({ ...prev, screen: 'ending_choice' }))}
+/>
 
       <MedievalHUD
         hud={hud}
