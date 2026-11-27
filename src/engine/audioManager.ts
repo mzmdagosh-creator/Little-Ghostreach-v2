@@ -122,9 +122,19 @@ class AudioManager {
     const unlock = () => {
       if (this.unlocked) return;
       this.unlocked = true;
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('click', unlock);
+      window.removeEventListener('touchend', unlock);
       window.removeEventListener('keydown', unlock);
+
+      // Prime one SFX node inside the gesture so Android WebView unlocks HTMLAudio
+      const primer = this.sfxPool.get('ui_click')?.[0];
+      if (primer) {
+        primer.volume = 0.01;
+        primer.play().then(() => {
+          primer.pause();
+          primer.currentTime = 0;
+        }).catch(() => {});
+      }
 
       if (this.pendingAmbKey) {
         const key = this.pendingAmbKey;
@@ -133,8 +143,8 @@ class AudioManager {
       }
     };
 
-    window.addEventListener('pointerdown', unlock, { passive: true });
-    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('click', unlock, { passive: true });
+    window.addEventListener('touchend', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
 
     // Pause ambience when user switches apps or locks Android screen
