@@ -2,13 +2,26 @@ import React, { useEffect, useRef, useState } from 'react';
 import { initSpriteLoader, getAllSpriteStatuses } from './engine/spriteLoader';
 import { audioManager } from './engine/audioManager';
 import { GameCanvas } from './components/GameCanvas';
-import type { MobileInputState, WingId } from './types/game';
+import { MedievalHUD } from './components/MedievalHUD';
+import type { HudSnapshot, MobileInputState, WeaponId, WingId } from './types/game';
+
+const INITIAL_HUD: HudSnapshot = {
+  screen: 'title',
+  wing: 'sanctuary',
+  hp: 5,
+  maxHp: 5,
+  dashCharge: 100,
+  activeWeapon: 'sword',
+  sealsCollected: [false, false, false],
+  relics: { windStride: false, goldenHeart: false },
+  boss: null,
+};
 
 export default function App() {
   const [loadProgress, setLoadProgress] = useState({ loaded: 0, total: 68 });
   const [ready, setReady] = useState(false);
   const [showInspector, setShowInspector] = useState(false);
-  const [wing] = useState<WingId>('sanctuary');
+  const [hud, setHud] = useState<HudSnapshot>(INITIAL_HUD);
 
   const inputRef = useRef<MobileInputState>({
     left: false,
@@ -32,21 +45,23 @@ export default function App() {
       if (e.key === 'F2') setShowInspector((v) => !v);
       if (e.key === 'ArrowLeft' || e.key === 'a') inputRef.current.left = true;
       if (e.key === 'ArrowRight' || e.key === 'd') inputRef.current.right = true;
-      if (e.key === 'j' || e.key === ' ') {
-        inputRef.current.attack = true;
-        audioManager.playSfx('sword_swing');
-      }
-      if (e.key === 'Shift') {
-        inputRef.current.dash = true;
-        audioManager.playSfx('ghost_dash');
+      if (e.key === ' ' || e.key === 'w' || e.key === 'ArrowUp') inputRef.current.jump = true;
+      if (e.key === 'j') inputRef.current.attack = true;
+      if (e.key === 'Shift') inputRef.current.dash = true;
+      if (e.key === 'k') inputRef.current.parry = true;
+      if (['1', '2', '3', '4', '5'].includes(e.key)) {
+        const order: WeaponId[] = ['sword', 'scythe', 'trident', 'staff', 'sunblade'];
+        setHud((prev) => ({ ...prev, activeWeapon: order[Number(e.key) - 1] }));
       }
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft' || e.key === 'a') inputRef.current.left = false;
       if (e.key === 'ArrowRight' || e.key === 'd') inputRef.current.right = false;
-      if (e.key === 'j' || e.key === ' ') inputRef.current.attack = false;
+      if (e.key === ' ' || e.key === 'w' || e.key === 'ArrowUp') inputRef.current.jump = false;
+      if (e.key === 'j') inputRef.current.attack = false;
       if (e.key === 'Shift') inputRef.current.dash = false;
+      if (e.key === 'k') inputRef.current.parry = false;
     };
 
     window.addEventListener('keydown', onKeyDown);
@@ -57,28 +72,23 @@ export default function App() {
     };
   }, []);
 
-  const bindTouch = (key: keyof MobileInputState, sfx?: 'sword_swing' | 'ghost_dash') => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      e.preventDefault();
-      inputRef.current[key] = true;
-      if (sfx) audioManager.playSfx(sfx);
-    },
-    onPointerUp: () => {
-      inputRef.current[key] = false;
-    },
-    onPointerLeave: () => {
-      inputRef.current[key] = false;
-    },
-    onPointerCancel: () => {
-      inputRef.current[key] = false;
-    },
-  });
+  const enterWing = (wing: WingId = 'sanctuary') => {
+    const ambMap: Record<WingId, 'sanctuary' | 'farmlands' | 'grove' | 'foundry' | 'eclipse'> = {
+      sanctuary: 'sanctuary',
+      farmlands: 'farmlands',
+      grove: 'grove',
+      foundry: 'foundry',
+      throne: 'eclipse',
+    };
+    audioManager.playAmbience(ambMap[wing]);
+    setHud((prev) => ({ ...prev, screen: 'playing', wing }));
+  };
 
   if (!ready) {
     return (
-      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#0c0f1a] text-cyan-200">
-        <p className="mb-2 text-lg font-semibold tracking-wider">LITTLE GHOSTREACH</p>
-        <p className="text-sm opacity-75">
+      <div className="flex h-screen w-screen flex-col items-center justify-center bg-[#0c0f1a] font-serif text-amber-200">
+        <p className="mb-2 text-xl tracking-widest">LITTLE GHOSTREACH</p>
+        <p className="text-xs text-cyan-300/80">
           Loading assets... {loadProgress.loaded} / {loadProgress.total}
         </p>
       </div>
@@ -90,58 +100,28 @@ export default function App() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black select-none">
-      <GameCanvas wing={wing} inputRef={inputRef} paused={showInspector} />
+      <GameCanvas wing={hud.wing} inputRef={inputRef} paused={hud.screen !== 'playing' || showInspector} />
 
-      {/* Top-right debug / audio check */}
-      <div className="fixed top-3 right-3 z-40 flex gap-2">
-        <button
-          onClick={() => audioManager.playSfx('sword_swing')}
-          className="rounded border border-cyan-500/40 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-cyan-200"
-        >
-          Test SFX
-        </button>
-        <button
-          onClick={() => setShowInspector((v) => !v)}
-          className="rounded border border-amber-500/40 bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-amber-200"
-        >
-          Assets (F2)
-        </button>
-      </div>
+      <MedievalHUD
+        hud={hud}
+        inputRef={inputRef}
+        onStartCutscene={() => {
+          audioManager.playAmbience('eclipse');
+          setHud((prev) => ({ ...prev, screen: 'cutscene' }));
+        }}
+        onStartGame={(wing) => enterWing(wing ?? 'sanctuary')}
+        onSelectWeapon={(weapon) => setHud((prev) => ({ ...prev, activeWeapon: weapon }))}
+        onChooseEnding={() => setHud((prev) => ({ ...prev, screen: 'victory' }))}
+        onRestart={() => {
+          setHud({ ...INITIAL_HUD, screen: 'playing', wing: hud.wing });
+        }}
+        onReturnTitle={() => {
+          audioManager.playAmbience('sanctuary');
+          setHud(INITIAL_HUD);
+        }}
+        onToggleInspector={() => setShowInspector((v) => !v)}
+      />
 
-      {/* Temporary mobile smoke-test controls (will be replaced by MedievalHUD) */}
-      <div className="fixed inset-x-4 bottom-4 z-30 flex items-end justify-between pointer-events-none">
-        <div className="flex gap-2 pointer-events-auto">
-          <button
-            {...bindTouch('left')}
-            className="h-14 w-14 rounded-full border border-slate-500/50 bg-slate-900/70 text-lg text-white active:bg-cyan-700/70"
-          >
-            ◀
-          </button>
-          <button
-            {...bindTouch('right')}
-            className="h-14 w-14 rounded-full border border-slate-500/50 bg-slate-900/70 text-lg text-white active:bg-cyan-700/70"
-          >
-            ▶
-          </button>
-        </div>
-
-        <div className="flex gap-2 pointer-events-auto">
-          <button
-            {...bindTouch('dash', 'ghost_dash')}
-            className="h-14 w-14 rounded-full border border-cyan-400/50 bg-slate-900/70 text-xs font-bold text-cyan-200 active:bg-cyan-700/70"
-          >
-            DASH
-          </button>
-          <button
-            {...bindTouch('attack', 'sword_swing')}
-            className="h-14 w-14 rounded-full border border-amber-400/50 bg-slate-900/70 text-xs font-bold text-amber-200 active:bg-amber-700/70"
-          >
-            ATK
-          </button>
-        </div>
-      </div>
-
-      {/* Asset Inspector Overlay */}
       {showInspector && (
         <div className="fixed inset-4 z-50 overflow-y-auto rounded-lg border border-slate-700 bg-slate-950/95 p-4 text-xs text-slate-200">
           <div className="mb-3 flex items-center justify-between">
@@ -175,5 +155,4 @@ export default function App() {
       )}
     </div>
   );
-    }
-            
+}
