@@ -175,7 +175,6 @@ export class GhostreachEngine {
   wing: WingId = 'sanctuary';
   activeWeapon: WeaponId = 'sword';
 
-  // Player state
   player = {
     x: 160,
     y: GROUND_Y - 92,
@@ -256,9 +255,8 @@ export class GhostreachEngine {
     this.player.dashCharge = 100;
     this.ended = false;
     this.loadWing(targetWing);
-  }
-
-  loadWing(wing: WingId) {
+}
+    loadWing(wing: WingId) {
     this.wing = wing;
     this.projectiles = [];
     this.vfx = [];
@@ -429,7 +427,6 @@ export class GhostreachEngine {
   update(dt: number, input: MobileInputState) {
     if (this.ended) return;
 
-    // Hitstop freeze frame for juicy combat impacts
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
       return;
@@ -479,7 +476,6 @@ export class GhostreachEngine {
     p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     p.hurtTimer = Math.max(0, p.hurtTimer - dt);
 
-    // Recharge Ghost Dash
     const rechargeRate = this.relics.windStride ? 34 : 24;
     p.dashCharge = Math.min(100, p.dashCharge + rechargeRate * dt);
 
@@ -488,7 +484,6 @@ export class GhostreachEngine {
     const justDash = input.dash && !this.prevInput.dash;
     const justParry = input.parry && !this.prevInput.parry;
 
-    // Horizontal movement
     const moveSpeed = this.relics.windStride ? 390 : 340;
     if (p.dashTimer > 0) {
       p.vx = (p.facingLeft ? -1 : 1) * 760;
@@ -502,12 +497,9 @@ export class GhostreachEngine {
       if (input.right) dir += 1;
       if (dir !== 0) p.facingLeft = dir < 0;
       p.vx = dir * moveSpeed;
-
-      // Gravity
       p.vy += 1550 * dt;
     }
 
-    // Jump / Double Jump
     if (justJump && p.jumpsLeft > 0) {
       p.vy = -660;
       p.onGround = false;
@@ -516,7 +508,6 @@ export class GhostreachEngine {
       this.spawnVfx(p.x + p.w / 2, p.y + p.h, 52, 'fx_sparkles_blue', 0.25);
     }
 
-    // Ghost Dash
     if (justDash && p.dashCharge >= 35 && p.dashTimer <= 0) {
       p.dashCharge -= 35;
       p.dashTimer = 0.2;
@@ -526,7 +517,6 @@ export class GhostreachEngine {
       this.emitHud();
     }
 
-    // Golden Parry
     if (justParry && p.parryCooldown <= 0) {
       p.parryTimer = 0.3;
       p.parryCooldown = 0.65;
@@ -534,18 +524,15 @@ export class GhostreachEngine {
       this.spawnVfx(p.x + p.w / 2, p.y + p.h / 2, 118, 'fx_ring_gold_rune', 0.32, false, 20);
     }
 
-    // Weapon Attack
     if (justAttack && p.attackCooldown <= 0) {
       this.performPlayerAttack();
     }
 
-    // Apply motion & platform collisions
     const prevBottom = p.y + p.h;
     p.x = Math.max(24, Math.min(WORLD_WIDTH - p.w - 24, p.x + p.vx * dt));
     p.y += p.vy * dt;
     p.onGround = false;
 
-    // One-way ledges
     if (p.vy >= 0) {
       for (const plat of this.platforms) {
         const withinX = p.x + p.w - 10 > plat.x && p.x + 10 < plat.x + plat.w;
@@ -558,7 +545,6 @@ export class GhostreachEngine {
       }
     }
 
-    // Ground floor
     if (p.y + p.h >= GROUND_Y) {
       p.y = GROUND_Y - p.h;
       p.vy = 0;
@@ -595,10 +581,8 @@ export class GhostreachEngine {
       return;
     }
 
-    // Melee slash VFX
     this.spawnVfx(cx + dir * 18, cy, cfg.range * 1.15, cfg.fx, 0.22, p.facingLeft);
 
-    // Hitbox check against enemies
     const hitLeft = p.facingLeft ? p.x - cfg.range : p.x + p.w * 0.4;
     const hitRight = p.facingLeft ? p.x + p.w * 0.6 : p.x + p.w + cfg.range;
     const hitTop = p.y - 24;
@@ -684,9 +668,8 @@ export class GhostreachEngine {
       collected: false,
       bobOffset: 0,
     });
-  }
-
-  private updateEnemies(dt: number) {
+    }
+              private updateEnemies(dt: number) {
     const p = this.player;
     const pCenterX = p.x + p.w / 2;
 
@@ -700,6 +683,13 @@ export class GhostreachEngine {
       const dx = pCenterX - eCenterX;
       const dist = Math.abs(dx);
 
+      if (e.state === 'stunned') {
+        e.vx *= 0.85;
+        if (e.stateTimer <= 0) e.state = 'idle';
+      } else if (e.kind === 'boar' || e.kind === 'alpha_boar') {
+        if (e.state === 'charge') {
+          const speed = e.kind === 'alpha_boar' ? 510 : 420;
+          e.vx = (e.facingLeft ? -1 : 1) * speed;
           if (e.stateTimer <= 0 || e.x <= 32 || e.x + e.w >= WORLD_WIDTH - 32) {
             e.state = 'idle';
             e.stateTimer = 0.75;
@@ -766,7 +756,6 @@ export class GhostreachEngine {
       e.x = Math.max(24, Math.min(WORLD_WIDTH - e.w - 24, e.x + e.vx * dt));
       e.y = GROUND_Y - e.h;
 
-      // Contact collision with player
       if (e.state !== 'vanish' && e.state !== 'stunned') {
         const hit =
           p.x + p.w - 10 > e.x + 8 &&
@@ -834,7 +823,6 @@ export class GhostreachEngine {
           proj.y - proj.radius < p.y + p.h;
         if (hitPlayer) {
           if (p.parryTimer > 0) {
-            // Soul-Reflect!
             proj.fromPlayer = true;
             proj.reflected = true;
             proj.vx = -proj.vx * 1.65;
@@ -909,8 +897,7 @@ export class GhostreachEngine {
         this.emitHud();
       }
     }
-    
-    // Portal transition
+
     if (this.wing !== 'throne' && this.portal.unlocked) {
       const inPortal =
         p.x + p.w > this.portal.x + 20 &&
@@ -960,7 +947,7 @@ export class GhostreachEngine {
   private triggerShake(intensity: number, duration: number) {
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
     this.shakeTimer = Math.max(this.shakeTimer, duration);
-            }
+  }
 
   private emitHud() {
     const activeBoss = this.enemies.find((e) => e.isBoss && !e.dead) ?? null;
@@ -978,7 +965,6 @@ export class GhostreachEngine {
     });
   }
 
-  // === RENDER ===
   render(ctx: CanvasRenderingContext2D) {
     const theme = WING_THEMES[this.wing];
 
@@ -989,14 +975,12 @@ export class GhostreachEngine {
       ctx.translate(sx, sy);
     }
 
-    // 1. Atmospheric Gothic Sky + Moon/Eclipse
     const grad = ctx.createLinearGradient(0, 0, 0, WORLD_HEIGHT);
     grad.addColorStop(0, theme.skyTop);
     grad.addColorStop(1, theme.skyBottom);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
 
-    // Moon / Eclipse glow
     const moonX = this.wing === 'throne' ? WORLD_WIDTH / 2 : 960;
     const moonY = 160;
     const glow = ctx.createRadialGradient(moonX, moonY, 18, moonX, moonY, 210);
@@ -1013,8 +997,8 @@ export class GhostreachEngine {
       ctx.lineWidth = 5;
       ctx.strokeStyle = '#c084fc';
       ctx.stroke();
-      }
-        // Distant gothic arches silhouette
+    }
+
     ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
     for (let x = 40; x < WORLD_WIDTH; x += 220) {
       ctx.fillRect(x, 290, 36, GROUND_Y - 290);
@@ -1025,7 +1009,6 @@ export class GhostreachEngine {
       ctx.stroke();
     }
 
-    // Floating ambient particles
     ctx.fillStyle = theme.particleColor;
     for (const pt of this.particles) {
       ctx.globalAlpha = pt.alpha;
@@ -1035,23 +1018,19 @@ export class GhostreachEngine {
     }
     ctx.globalAlpha = 1;
 
-    // 2. Ground tiles
     const tile = 96;
     for (let x = 0; x < WORLD_WIDTH; x += tile) {
       safeDrawSprite(ctx, theme.groundTile, x, GROUND_Y, tile, tile);
     }
 
-    // 3. Platforms
     for (const plat of this.platforms) {
       safeDrawSprite(ctx, plat.sprite, plat.x, plat.y, plat.w, plat.h);
     }
 
-    // 4. Props
     for (const prop of this.props) {
       drawSpriteFitted(ctx, prop.sprite, prop.x, prop.y, prop.h);
     }
 
-    // Throne room stasis hero
     if (this.wing === 'throne') {
       drawSpriteFitted(ctx, 'chars_hero_down', 640, GROUND_Y - 12, 82);
       if (!this.ended) {
@@ -1059,20 +1038,17 @@ export class GhostreachEngine {
       }
     }
 
-    // 5. Portal / Locked Iron Door
     if (this.wing !== 'throne') {
       const portalSprite: SpriteKey = this.portal.unlocked ? 'env_portal_cyan' : 'env_door_iron';
       drawSpriteFitted(ctx, portalSprite, this.portal.x + this.portal.w / 2, GROUND_Y, 178);
     }
 
-    // 6. Pickups
     for (const item of this.pickups) {
       if (item.collected) continue;
       const bob = Math.sin(item.bobOffset) * 8;
       drawSpriteFitted(ctx, item.sprite, item.x, item.y + 28 + bob, 54);
     }
 
-    // 7. Enemies
     for (const e of this.enemies) {
       if (e.dead) continue;
       const key = this.getEnemySprite(e);
@@ -1082,7 +1058,6 @@ export class GhostreachEngine {
         alpha,
       });
 
-      // Small non-boss HP bar
       if (!e.isBoss && e.hp < e.maxHp) {
         const bw = 64;
         const bx = e.x + e.w / 2 - bw / 2;
@@ -1093,7 +1068,6 @@ export class GhostreachEngine {
       }
     }
 
-    // 8. Ghost Hero
     const p = this.player;
     const hover = p.onGround ? Math.sin(p.bobTime) * 4 : 0;
     const ghostKey: SpriteKey =
@@ -1115,12 +1089,10 @@ export class GhostreachEngine {
       drawSpriteFitted(ctx, 'fx_ring_gold_rune', p.x + p.w / 2, p.y + p.h + 12, 124, { alpha: 0.85 });
     }
 
-    // 9. Projectiles
     for (const proj of this.projectiles) {
       drawSpriteFitted(ctx, proj.sprite, proj.x, proj.y + proj.radius, proj.radius * 2.4);
     }
 
-    // 10. Combat VFX
     for (const fx of this.vfx) {
       const progress = 1 - fx.life / fx.maxLife;
       const size = fx.size + (fx.grow ?? 0) * progress;
@@ -1130,7 +1102,6 @@ export class GhostreachEngine {
       });
     }
 
-    // 11. Floating Damage / Status Texts
     ctx.font = 'bold 18px Georgia, serif';
     ctx.textAlign = 'center';
     for (const t of this.texts) {
@@ -1158,10 +1129,6 @@ export class GhostreachEngine {
   }
 }
 
-/**
- * Draws a sprite anchored at (centerX, bottomY) preserving its true aspect ratio
- * so non-square PNGs never look stretched or squashed.
- */
 function drawSpriteFitted(
   ctx: CanvasRenderingContext2D,
   key: SpriteKey,
@@ -1176,4 +1143,5 @@ function drawSpriteFitted(
     width = targetHeight * (entry.image.naturalWidth / entry.image.naturalHeight);
   }
   safeDrawSprite(ctx, key, centerX - width / 2, bottomY - targetHeight, width, targetHeight, options);
-      }
+    }
+          
