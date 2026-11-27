@@ -1,19 +1,64 @@
 import React, { useEffect, useRef } from 'react';
-import { safeDrawSprite } from '../engine/spriteLoader';
-import type { MobileInputState, WingId } from '../types/game';
-
-export const CANVAS_WIDTH = 1280;
-export const CANVAS_HEIGHT = 720;
+import { GhostreachEngine, WORLD_HEIGHT, WORLD_WIDTH } from '../engine/gameState';
+import type { HudSnapshot, MobileInputState, WeaponId, WingId } from '../types/game';
 
 interface GameCanvasProps {
   wing: WingId;
+  activeWeapon: WeaponId;
+  runKey: number;
   inputRef: React.MutableRefObject<MobileInputState>;
   paused?: boolean;
+  onHudChange: (patch: Partial<HudSnapshot>) => void;
+  onGameOver: () => void;
+  onEndingTrigger: () => void;
 }
 
-export const GameCanvas: React.FC<GameCanvasProps> = ({ wing, inputRef, paused = false }) => {
+export const GameCanvas: React.FC<GameCanvasProps> = ({
+  wing,
+  activeWeapon,
+  runKey,
+  inputRef,
+  paused = false,
+  onHudChange,
+  onGameOver,
+  onEndingTrigger,
+}) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<GhostreachEngine | null>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
+  // Create engine once
+  if (!engineRef.current) {
+    engineRef.current = new GhostreachEngine({
+      onHudChange,
+      onGameOver,
+      onEndingTrigger,
+    });
+  }
+
+  // Keep callbacks fresh
+  useEffect(() => {
+    if (engineRef.current) {
+      engineRef.current.callbacks = { onHudChange, onGameOver, onEndingTrigger };
+    }
+  }, [onHudChange, onGameOver, onEndingTrigger]);
+
+  // Sync weapon selection from HUD
+  useEffect(() => {
+    engineRef.current?.setWeapon(activeWeapon);
+  }, [activeWeapon]);
+
+  // Sync wing warp or restart from HUD
+  useEffect(() => {
+    const eng = engineRef.current;
+    if (!eng) return;
+    if (eng.wing !== wing || eng.ended) {
+      eng.resetRun(wing);
+    }
+  }, [wing, runKey]);
+
+  // 60 FPS requestAnimationFrame loop
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -23,76 +68,33 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ wing, inputRef, paused =
     let rafId = 0;
     let lastTime = performance.now();
 
-    const player = {
-      x: 240,
-      y: 470,
-      w: 96,
-      h: 96,
-      speed: 320,
-      facingLeft: false,
-      bobTimer: 0,
-    };
-
-    const render = (now: number) => {
+    const loop = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      if (!paused) {
-        const input = inputRef.current;
-        if (input.left) {
-          player.x = Math.max(40, player.x - player.speed * dt);
-          player.facingLeft = true;
+      const engine = engineRef.current;
+      if (engine) {
+        if (!pausedRef.current) {
+          engine.update(dt, inputRef.current);
         }
-        if (input.right) {
-          player.x = Math.min(CANVAS_WIDTH - player.w - 40, player.x + player.speed * dt);
-          player.facingLeft = false;
-        }
-        player.bobTimer += dt * 3;
+        engine.render(ctx);
       }
 
-      ctx.fillStyle = '#0c0f1a';
-      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
-
-      const tileSize = 96;
-      const groundY = CANVAS_HEIGHT - tileSize;
-      for (let x = 0; x < CANVAS_WIDTH; x += tileSize) {
-        safeDrawSprite(ctx, 'env_tile_stone_wall', x, groundY, tileSize, tileSize);
-      }
-
-      safeDrawSprite(ctx, 'env_torch_wall', 140, groundY - 120, 64, 96);
-      safeDrawSprite(ctx, 'env_portal_cyan', 980, groundY - 190, 140, 190);
-
-      const bobOffset = Math.sin(player.bobTimer) * 6;
-      const spriteKey = inputRef.current.attack
-        ? 'chars_ghost_attack'
-        : inputRef.current.dash
-          ? 'chars_ghost_dash'
-          : 'chars_ghost_idle';
-
-      safeDrawSprite(ctx, spriteKey, player.x, player.y + bobOffset, player.w, player.h, {
-        flipX: player.facingLeft,
-      });
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.font = '16px monospace';
-      ctx.fillText(`WING: ${wing.toUpperCase()}`, 24, 34);
-
-      rafId = requestAnimationFrame(render);
+      rafId = requestAnimationFrame(loop);
     };
 
-    rafId = requestAnimationFrame(render);
+    rafId = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafId);
-  }, [wing, inputRef, paused]);
+  }, [inputRef]);
 
   return (
     <div className="relative flex h-screen w-screen items-center justify-center overflow-hidden bg-black select-none">
       <canvas
         ref={canvasRef}
-        width={CANVAS_WIDTH}
-        height={CANVAS_HEIGHT}
+        width={WORLD_WIDTH}
+        height={WORLD_HEIGHT}
         className="max-h-full max-w-full aspect-video object-contain touch-none"
       />
     </div>
   );
 };
-    
