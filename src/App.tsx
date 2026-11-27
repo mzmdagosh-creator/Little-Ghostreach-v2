@@ -123,6 +123,7 @@ export default function App() {
         onSelectWeapon={(weapon) => setHud((prev) => ({ ...prev, activeWeapon: weapon }))}
         onChooseEnding={() => setHud((prev) => ({ ...prev, screen: 'victory' }))}
         onRestart={() => {
+          setRunKey((k) => k + 1);
           setHud({ ...INITIAL_HUD, screen: 'playing', wing: hud.wing });
         }}
         onReturnTitle={() => {
