@@ -1,6 +1,12 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+@font-face {
+  font-family: 'Cinzel';
+  src: url('/assets/fonts/Cinzel-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
 
 html,
 body,
